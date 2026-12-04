@@ -2767,7 +2767,6 @@ function bindUserAuth(){
   $('#userLogoutBtn')?.addEventListener('click',async()=>{
     if(window.BandaTuner?.isOpen?.()) await window.BandaTuner.close();
     if(window.BandaMetronome?.isOpen?.()) await window.BandaMetronome.close();
-    try{ await window.BandaPush?.releaseCurrentDevice?.(); }catch(_error){}
     try{ await BandaSupabase.signOut(); }catch(_error){}
     state.session=null; state.profile=null; state.authenticated=false;
     state.currentView='home'; state.viewHistory=[];

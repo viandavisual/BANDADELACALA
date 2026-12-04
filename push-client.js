@@ -46,50 +46,16 @@
     const root = new URL('app/',document.baseURI);
     return navigator.serviceWorker.register(new URL('sw.js',root),{scope:root.pathname,updateViaCache:'none'});
   }
-  // v1.180 · Una subscripció PushManager pertany al dispositiu, no al perfil.
-  // La RPC comprova la possessió (endpoint+p256dh+auth) i reassocia la fila
-  // amb l'usuari autenticat, sense obrir permisos RLS globals.
   async function syncSubscription(subscription, user) {
     const client = window.BandaSupabase?.getClient?.();
     if (!client || !user) throw new Error('Cal iniciar sessió.');
-    const json=subscription.toJSON();
-    if(!json.endpoint||!json.keys?.p256dh||!json.keys?.auth){
-      throw new Error('La subscripció del navegador és incompleta.');
-    }
-    const {data,error}=await client.rpc('banda_claim_push_subscription',{
-      p_endpoint:json.endpoint,
-      p_p256dh:json.keys.p256dh,
-      p_auth:json.keys.auth,
-      p_user_agent:navigator.userAgent.slice(0,300)
-    });
-    if(error){
-      console.warn('PUSH_CLAIM_RPC_ERROR',error.code||'',error.message||'');
-      throw new Error('No s’ha pogut vincular el dispositiu al compte. Comprova que el SQL v1.180 està aplicat.');
-    }
-    if(data!==true){
-      throw new Error('La subscripció ja existeix però les claus no coincideixen. No s’ha modificat cap subscripció.');
-    }
-    return true;
-  }
-  // Cridar-la mentre encara hi ha una sessió vàlida, abans del signOut().
-  // Si el servidor falla, no bloquegem el tancament de sessió.
-  async function releaseCurrentDevice(){
-    const client=window.BandaSupabase?.getClient?.();
-    if(!client||!supported())return false;
-    try{
-      const reg=await registration();
-      const sub=await reg.pushManager.getSubscription();
-      const json=sub?.toJSON();
-      if(!json?.endpoint||!json.keys?.p256dh||!json.keys?.auth)return false;
-      const {data,error}=await client.rpc('banda_release_push_subscription',{
-        p_endpoint:json.endpoint,p_p256dh:json.keys.p256dh,p_auth:json.keys.auth
-      });
-      if(error)throw error;
-      return data===true;
-    }catch(error){
-      console.warn('PUSH_RELEASE_RETRY',error?.message||error);
-      return false;
-    }
+    const json = subscription.toJSON();
+    const {error} = await client.from('push_subscriptions').upsert({
+      user_id:user.id, endpoint:json.endpoint,
+      p256dh:json.keys?.p256dh, auth:json.keys?.auth,
+      user_agent:navigator.userAgent.slice(0,300),updated_at:new Date().toISOString()
+    },{onConflict:'endpoint'});
+    if(error) throw error;
   }
   // Només la comprovació explícita dels permisos pot obrir una caixa ja tancada.
   // Ni els errors de xarxa, ni el canvi de sessió, ni l'absència temporal de
@@ -167,7 +133,7 @@
       return true;
     }catch(error){console.warn('PUSH_SUBSCRIPTION_VERIFY',error?.message||error);return false;}
   }
-  window.BandaPush=Object.freeze({activate,refresh,supported,hasActiveSubscription,releaseCurrentDevice,hasConfiguredVapid:()=>!!key});
+  window.BandaPush=Object.freeze({activate,refresh,supported,hasActiveSubscription,hasConfiguredVapid:()=>!!key});
   document.addEventListener('DOMContentLoaded',()=>{
     button()?.addEventListener('click',activate);
     trial()?.addEventListener('click',test);

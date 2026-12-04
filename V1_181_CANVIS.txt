@@ -1,0 +1,24 @@
+BANDA DE LA CALA v1.181 · RECUPERACIÓ PUSH
+
+Base: v1.180.
+
+PROBLEMA: la v1.180 havia substituït completament la via d'alta original per dues RPC noves. Si la RPC fallava, totes les altes PUSH quedaven bloquejades.
+
+CORRECCIÓ DE CONTENCIÓ:
+- Restaura exactament la via d'alta PUSH de v1.179 en push-client.js.
+- Restaura el logout de v1.179, que no depèn de l'RPC nova.
+- Manté el pas de contrasenya corregit a v1.179.
+- Manté la resta de la interfície i de les dades intactes.
+- Actualitza les versions dels dos Service Workers i els scripts de la pàgina.
+- No sobreescriu config.js: la clau VAPID pública que has configurat a GitHub es preserva.
+
+IMPORTANT:
+- Aquesta és una recuperació de l'alta PUSH, no la solució definitiva per canviar entre dos comptes al mateix dispositiu.
+- Amb un compte STANDARD nou, l'activació hauria de tornar a comportar-se com a v1.179.
+- La consulta SQL de v1.180, si ja es va aplicar, es deixa sense utilitzar. No cal esborrar-la per aquest PATCH.
+- No cal SQL nou.
+
+PER COMPROVAR:
+1. Publicar sobre v1.180 i tancar/reobrir la PWA perquè carregui v1.181.
+2. Provar l'activació en un compte de prova en un navegador/dispositiu on no hi hagi conflicte amb un altre compte.
+3. Per estudiar el canvi de compte, comprovar l'error de Console associat a PUSH_SYNC_RETRY_LATER o PUSH_SUBSCRIPTION_VERIFY, sense compartir tokens ni claus secretes.
