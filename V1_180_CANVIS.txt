@@ -1,0 +1,36 @@
+BANDA DE LA CALA v1.180 · canvi de compte i PUSH
+
+BASE: v1.179. No alterar altres fitxers.
+
+PROCEDIMENT OBLIGATORI:
+1. A Supabase > SQL Editor, executar SUPABASE_v1.180_PUSH_CANVI_USUARI.sql.
+2. Si el SQL és correcte, publicar els fitxers del PATCH a GitHub.
+3. PRESERVAR el config.js ja modificat manualment amb la clau VAPID pública.
+   No s'inclou config.js al PATCH per no sobreescriure la teva clau.
+
+CANVIS:
+- Reassociació segura de subscripció del dispositiu a l'usuari que inicia sessió.
+- RPC amb comprovació conjunta endpoint/p256dh/auth i sessió autenticada;
+  sense ampliar les polítiques RLS d'accés a push_subscriptions.
+- En tancar sessió des de l'APP, només s'elimina la vinculació de l'usuari
+  sortint i aquest dispositiu, NO la subscripció PushManager del navegador.
+- Si l'operació falla, no es mostra falsament que PUSH està actiu.
+- La caixa d'assistent existent desapareix quan el nou usuari queda vinculat.
+- Forçat de nova càrrega de config.js, push-client.js i app.js.
+
+NO S'ALTERA:
+- Les subscripcions dels altres dispositius.
+- Els comptes/UID, rols, contrasenyes, perfils ni punts dels minijocs.
+- Els IDs i scopes PWA, HEMEROTECA, editor i el contingut publicat.
+
+PROVES:
+A) STANDARD inicia sessió; activar PUSH; caixa groga oculta.
+B) STANDARD tanca sessió; ADMIN entra al MATEIX dispositiu; el registre
+   recuperat es vincula a ADMIN i la caixa groga no apareix.
+C) ADMIN tanca sessió; STANDARD torna; comprovar reassociació inversa.
+D) En un segon dispositiu diferent, les notificacions continuen operatives.
+E) Enviar una notificació remota a ADMIN i verificar que no arriba al compte
+   STANDARD anterior al mateix dispositiu.
+
+NOTA: Requereix provar la migració SQL en el Supabase real; no hem executat
+la migració ni provat realment el navegador i les notificacions.
