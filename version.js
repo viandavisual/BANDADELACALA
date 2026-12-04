@@ -1,1 +1,1 @@
-window.BANDA_VERSION = 'v1.176';
+window.BANDA_VERSION = 'v1.177';

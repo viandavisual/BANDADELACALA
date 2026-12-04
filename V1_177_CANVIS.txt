@@ -1,0 +1,37 @@
+BANDA DE LA CALA v1.177 · PATCH des de v1.176
+
+APP / PRIMER ACCÉS:
+- Nou assistent corporatiu després de START + INTRO per als comptes amb configuració inicial de contrasenya pendent.
+- Pas 1 obligatori: introduir contrasenya dues vegades, desar-la amb Supabase Auth i comprovar que profiles.must_change_password hagi passat a false.
+- Només després de la confirmació del servidor es mostra "Genial! Ja ets usuari registrat!" i es pot avançar.
+- Pas 2: activar notificacions amb el mateix sistema Web Push de l'APP. El botó SEGÜENT apareix quan hi ha subscripció PUSH activa. Si iOS encara no està instal·lada, si el navegador no permet PUSH, hi ha permís bloquejat o falla el registre, permet continuar amb instruccions de resolució, sense bloquejar el compte.
+- Pas 3: instal·lació recomanada amb el sistema universal existent (iPhone, Android, Mac, PC). És opcional, amb alternativa de continuar al navegador.
+- El pas d'instal·lació reaprofita l'instal·lador i no modifica els IDs PWA, manifests ni Service Workers fora del canvi de versió de cache.
+
+APP / USER:
+- Substituït COMPTE NOU per "HAS DE COMPLETAR EL TEU REGISTRE. PREM AQUÍ." quan encara és necessària una contrasenya.
+- Usuaris ja complets amb la instal·lació o PUSH pendents: botó per obrir assistent limitat a notificacions i instal·lació.
+- Ni banners ni avisos a HOME.
+- Cap assistent per a visitants sense sessió.
+- Recuperació de contrasenya preexistent continua separada i operativa.
+
+EDITOR / USUARIS / COMPTES:
+- Caixa col·lapsada per defecte a desktop i mobile, obertura/tancament per clic.
+- Un cop oberta, llista completa d'usuaris amb altura natural, sense scroll vertical intern.
+- INSCRIPCIONS REBUDES no canvia.
+
+PROTECCIÓ DE DADES:
+- No es creen ni esborren usuaris. No s'alteren perfils, rols, avatars ni punts dels minijocs.
+- No hi ha cap SQL ni migració nova: s'utilitza l'indicador preexistent profiles.must_change_password i la RPC mark_own_password_changed.
+- Es preserva l'accés antic amb email i contrasenya, i el sistema PUSH existent.
+
+IMPORTANT ABANS DE PUBLICAR A PRODUCCIÓ:
+- Validar un usuari de prova amb contrasenya pendent (email d'invitació -> INTRO -> assistent -> contrasenya -> permisos -> instal·lació opcional).
+- Validar un usuari que JA ha completat el registre, sense demanar-li contrasenya ni reiniciar-li res.
+- Validar un visitant sense sessió, sense assistent.
+- Validar iOS sense PWA instal·lada: indica el requisit d'instal·lació, no força PUSH impossible.
+- Validar Android i Desktop amb permisos PUSH habilitats/denegats.
+- Validar l'EDITOR a mobile i desktop: la llista COMPTES queda plegada i es desplega completa.
+- Verificar explícitament els punts i les configuracions en un compte existent abans i després.
+
+No s'ha connectat a un Supabase real per validar el flux complet de la v1.177.

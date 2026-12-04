@@ -648,6 +648,7 @@ function showApp(){
   $('#appShell').hidden = false;
   updateHeader(state.currentView);
   requestAnimationFrame(()=>animateViewEntrance(state.currentView));
+  requestAnimationFrame(()=>maybeLaunchOnboardingAfterIntro());
 }
 
 function startIntro(){
@@ -2645,10 +2646,19 @@ function renderUserSection(){
   const passwordCompletedKey='banda-password-completed:'+String(state.session?.user?.id||'');
   let passwordCompleted=false;try{passwordCompleted=localStorage.getItem(passwordCompletedKey)==='yes'}catch(_){}
   const needsPassword=!!state.profile?.must_change_password && !passwordCompleted && String(state.profile?.role||'').toLowerCase()!=='admin';
-  const temp=$('#passwordSetupNotice');
-  if(temp) { const recovery=passwordRecoveryRequested(); temp.hidden=!(needsPassword||recovery); if(recovery) temp.innerHTML='<strong>RECUPERACIÓ DE CONTRASENYA</strong><span>Escriu una contrasenya nova per recuperar el compte.</span>'; }
+  const temp=$('#onboardingOpenBtn');
+  if(temp){
+    const needsHelp=needsPassword || (!appIsStandalone() || !onboardingPushIsActive());
+    temp.hidden=passwordRecoveryRequested() || !needsHelp;
+    temp.textContent=needsPassword?'HAS DE COMPLETAR EL TEU REGISTRE. PREM AQUÍ.':'CONFIGURA LES NOTIFICACIONS I LA INSTAL·LACIÓ. PREM AQUÍ.';
+  }
   const passwordDetails=$('#passwordDetails');
-  if(passwordDetails && needsPassword) passwordDetails.open=true;
+  // El canvi de contrasenya ordinari continua disponible, però ja no s'obre automàticament.
+  if(temp && !needsPassword && appIsStandalone() && onboardingPushIsActive()){
+    window.BandaPush?.hasActiveSubscription?.().then(active=>{
+      if(!active && state.authenticated && state.session?.user?.id===onboardingUserId())temp.hidden=false;
+    }).catch(()=>{});
+  }
   const driveBox=$('#userDriveBox');
   if(driveBox) driveBox.hidden=needsPassword;
 }
@@ -2734,6 +2744,7 @@ function bindUserAuth(){
       await establishAppSession(session);
       status.textContent='';
       switchView('user',false);
+      if(onboardingRequiresPassword()) openOnboardingWizard();
     }catch(error){
       console.error(error);
       status.textContent='Email o contrasenya incorrectes, o el compte encara no està validat.';
@@ -2971,6 +2982,144 @@ function bindUserAuth(){
       status.textContent=code==='FILE_TOO_LARGE'?'La imatge supera el límit de 20 MB.':(code==='IMAGE_REQUIRED'?'Només es poden enviar imatges.':'No s’ha pogut enviar el material. Torna-ho a provar.');
     }finally{ if(submitBtn) submitBtn.disabled=false; }
   });
+}
+
+// v1.177 · Assistència d'alta: progressió per rol/estat real del perfil.
+// La marca local només reflecteix la configuració anterior; mai no crea comptes.
+let onboardingVisible=false;
+let onboardingStep='';
+let onboardingPromptedForUser='';
+let onboardingStartedWithPassword=false;
+let onboardingPushRetryAvailable=false;
+let onboardingPushVerified=false;
+function onboardingUserId(){return String(state.session?.user?.id||'');}
+function onboardingRequiresPassword(){
+  const id=onboardingUserId();
+  if(!id||!state.authenticated||passwordRecoveryRequested())return false;
+  let done=false;try{done=localStorage.getItem('banda-password-completed:'+id)==='yes'}catch(_error){}
+  return !!state.profile?.must_change_password && !done && String(state.profile?.role||'').toLowerCase()!=='admin';
+}
+function onboardingPushSupported(){return window.isSecureContext && 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator;}
+function onboardingPushIsActive(){return onboardingPushSupported() && Notification.permission==='granted';}
+function onboardingNeedsInstallBeforePush(){
+  return appDeviceInfo().ios && !appIsStandalone();
+}
+function onboardingWizardStep(step){
+  onboardingStep=step;
+  for(const name of ['Password','Notifications','Install']){
+    const el=$('#onboarding'+name+'Step');if(el)el.hidden=name.toLowerCase()!==step;
+  }
+  const title=$('#onboardingTitle'), progress=$('#onboardingProgress');
+  if(progress)progress.textContent=onboardingStartedWithPassword?(step==='password'?'PAS 1 / 3':step==='notifications'?'PAS 2 / 3':'PAS 3 / 3'):(step==='notifications'?'PAS 1 / 2':'PAS 2 / 2');
+  if(title)title.textContent=step==='password'?'JA QUASI HO TENS!':step==='notifications'?'NOTIFICACIONS':'INSTAL·LA L’APP';
+  if(step==='notifications'){
+    onboardingPushRetryAvailable=false;
+    onboardingPushVerified=false;
+    refreshOnboardingNotificationStatus();
+    window.BandaPush?.hasActiveSubscription?.().then(active=>{
+      if(!onboardingVisible||onboardingStep!=='notifications')return;
+      onboardingPushVerified=!!active;refreshOnboardingNotificationStatus();
+    }).catch(()=>{});
+  }
+  if(step==='install'){
+    const install=$('#onboardingInstallBtn');if(install)install.hidden=appIsStandalone();
+  }
+}
+function refreshOnboardingNotificationStatus(){
+  const info=$('#onboardingNotificationsInfo'),button=$('#onboardingEnablePush'),next=$('#onboardingNotificationsNext');
+  if(!info||!button||!next)return;
+  let text='';let showNext=false;
+  if(onboardingPushVerified){
+    text='Les notificacions estan activades en aquest dispositiu. Pots continuar.';showNext=true;
+  }else if(onboardingNeedsInstallBeforePush()){
+    text='A iPhone cal instal·lar primer l’APP a la pantalla d’inici. Podràs activar els avisos des d’USUARI quan l’obris instal·lada.';
+    showNext=true;
+  }else if(!onboardingPushSupported()){
+    text='Aquest navegador no permet activar notificacions ara mateix. Podràs fer-ho més endavant des d’USUARI si utilitzes un dispositiu compatible.';
+    showNext=true;
+  }else if(Notification.permission==='denied'){
+    text='El permís està bloquejat. Pots canviar-lo als ajustos del dispositiu i activar-lo després des d’USUARI.';
+    showNext=true;
+  }else if(onboardingPushRetryAvailable){
+    text='No s’han pogut activar ara mateix. Podràs tornar-ho a provar des d’USUARI més endavant.';showNext=true;
+  }else{
+    text=Notification.permission==='granted'?'El permís del sistema està concedit; falta acabar de registrar aquest dispositiu per rebre avisos.':'Prem el botó per autoritzar els avisos d’assaigs i concerts.';
+  }
+  info.textContent=text;
+  button.hidden=showNext;
+  next.hidden=!showNext;
+}
+function openOnboardingWizard(){
+  if(!state.authenticated||!onboardingUserId()||passwordRecoveryRequested())return;
+  const overlay=$('#onboardingOverlay');if(!overlay)return;
+  const needsPassword=onboardingRequiresPassword();
+  if(!needsPassword && appIsStandalone() && onboardingPushIsActive())return;
+  onboardingVisible=true;
+  onboardingStartedWithPassword=needsPassword;
+  overlay.hidden=false;overlay.setAttribute('aria-hidden','false');
+  document.body.classList.add('onboarding-active');
+  $('#onboardingPasswordSuccess').hidden=true;
+  $('#onboardingPasswordForm').hidden=false;
+  $('#onboardingPasswordStatus').textContent='';
+  onboardingWizardStep(needsPassword?'password':'notifications');
+}
+function closeOnboardingWizard(){
+  onboardingVisible=false;
+  const overlay=$('#onboardingOverlay');if(overlay){overlay.hidden=true;overlay.setAttribute('aria-hidden','true');}
+  document.body.classList.remove('onboarding-active');
+  try{localStorage.setItem('banda-onboarding-viewed:'+onboardingUserId(),'yes')}catch(_error){}
+  renderUserSection();
+}
+function maybeLaunchOnboardingAfterIntro(){
+  if(!state.authenticated||!onboardingRequiresPassword()||passwordRecoveryRequested())return;
+  const id=onboardingUserId();
+  if(!id||onboardingPromptedForUser===id)return;
+  onboardingPromptedForUser=id;
+  openOnboardingWizard();
+}
+function bindOnboardingWizard(){
+  $('#onboardingOpenBtn')?.addEventListener('click',openOnboardingWizard);
+  $('#onboardingPasswordForm')?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(!onboardingRequiresPassword())return;
+    const status=$('#onboardingPasswordStatus');const save=$('#onboardingSavePassword');
+    const pass=$('#onboardingPassword').value,repeat=$('#onboardingRepeat').value;
+    if(pass.length<8){status.textContent='La contrasenya ha de tenir almenys 8 caràcters.';return;}
+    if(pass!==repeat){status.textContent='Les dues contrasenyes no coincideixen.';return;}
+    save.disabled=true;status.textContent='Desant i comprovant el compte…';
+    try{
+      await BandaSupabase.updatePassword(pass);
+      const verified=await BandaSupabase.getMyProfile();
+      // Si falla la RPC del servidor, no considerem el registre complet.
+      if(!verified || verified.must_change_password){
+        status.textContent='Contrasenya desada, però encara falta confirmar l’estat del compte al servidor. Torna-ho a provar o contacta amb un gestor.';
+        return;
+      }
+      state.profile=verified;
+      try{localStorage.setItem('banda-password-completed:'+onboardingUserId(),'yes')}catch(_error){}
+      $('#onboardingPassword').value='';$('#onboardingRepeat').value='';
+      $('#onboardingPasswordForm').hidden=true;
+      $('#onboardingPasswordSuccess').hidden=false;
+      renderUserSection();
+    }catch(error){console.error('ONBOARDING_PASSWORD',error);status.textContent='No s’ha pogut validar la contrasenya. Revisa la connexió i torna-ho a provar.';}
+    finally{save.disabled=false;}
+  });
+  $('#onboardingFromPasswordNext')?.addEventListener('click',()=>onboardingWizardStep('notifications'));
+  $('#onboardingEnablePush')?.addEventListener('click',async()=>{
+    const button=$('#onboardingEnablePush'),status=$('#onboardingPushStatus');
+    button.disabled=true;status.textContent='Sol·licitant permisos de notificacions…';
+    try{
+      const success=await window.BandaPush?.activate?.();
+      onboardingPushVerified=!!success;onboardingPushRetryAvailable=!success;
+      status.textContent=success?'Notificacions activades!':'No s’han pogut activar encara. Pots fer-ho després des d’USUARI.';
+    }catch(error){onboardingPushRetryAvailable=true;status.textContent='No s’han pogut activar: '+String(error?.message||'error');}
+    finally{button.disabled=false;refreshOnboardingNotificationStatus();}
+  });
+  $('#onboardingNotificationsNext')?.addEventListener('click',()=>onboardingWizardStep('install'));
+  $('#onboardingInstallBtn')?.addEventListener('click',()=>promptAppInstall());
+  $('#onboardingFinishBtn')?.addEventListener('click',closeOnboardingWizard);
+  $('#onboardingSkipInstallBtn')?.addEventListener('click',closeOnboardingWizard);
+  window.addEventListener('appinstalled',()=>{if(onboardingVisible&&onboardingStep==='install')$('#onboardingInstallBtn').hidden=true;renderUserSection()});
 }
 
 async function initAppAuth(){
@@ -3311,6 +3460,7 @@ async function init(){
   if(muteBtn) muteBtn.onclick = toggleGlobalMute;
   bindContentUpdates();
   bindUserAuth();
+  bindOnboardingWizard();
   window.BandaTuner?.init?.();
   window.BandaMetronome?.init?.();
   bindPwaInstall();
@@ -3341,11 +3491,7 @@ async function init(){
   if(passwordRecoveryRequested() && state.authenticated){
     const details=$('#passwordDetails');
     if(details) details.open=true;
-    const notice=$('#passwordSetupNotice');
-    if(notice){
-      notice.hidden=false;
-      notice.innerHTML='<strong>RECUPERACIÓ DE CONTRASENYA</strong><span>Escriu una contrasenya nova. En desar-la continuaràs utilitzant el mateix compte i conservaràs el teu progrés.</span>';
-    }
+
     const status=$('#changePasswordStatus');
     if(status) status.textContent='Has accedit des de l’enllaç de recuperació.';
     setTimeout(()=>$('#newUserPassword')?.focus(),100);

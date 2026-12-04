@@ -251,7 +251,7 @@ function observeManagedListGeometry(host,items){
   observer.disconnect();
   const isUsers=host?.id==='usersList';
   const required=isUsers?10:5;
-  if(items.length<required) return;
+  if(isUsers || items.length<required) return;
   const lastObserved=items[isUsers?9:3];
   const allChildren=[...host.children];
   const lastIndex=allChildren.indexOf(lastObserved);
@@ -265,26 +265,12 @@ function fitManagedListToFour(host){
     const items=managedMaterialItems(host);
     observeManagedListGeometry(host,items);
 
-    /* USUARIS v0.84: 9 targetes completes + mitja desena targeta visibles. */
+    /* v1.177 · COMPTES: alçada natural, sense scroll intern. */
     if(host.id==='usersList'){
-      if(items.length<10){
-        host.style.height='';
-        host.style.maxHeight='';
-        host.classList.remove('managed-scroll-list');
-        return;
-      }
-      const previousScroll=host.scrollTop;
-      host.classList.add('managed-scroll-list');
-      host.style.height='auto';
-      host.style.maxHeight='none';
-      void host.offsetWidth;
-      const gap=parseFloat(getComputedStyle(host).rowGap||getComputedStyle(host).gap)||0;
-      const heights=items.slice(0,10).map(item=>item.getBoundingClientRect().height);
-      const visibleHeight=heights.slice(0,9).reduce((sum,h)=>sum+h,0)+(gap*9)+(heights[9]*.5);
-      const px=`${Math.ceil(visibleHeight)}px`;
-      host.style.height=px;
-      host.style.maxHeight=px;
-      host.scrollTop=Math.min(previousScroll,Math.max(0,host.scrollHeight-host.clientHeight));
+      host.classList.remove('managed-scroll-list');
+      host.style.removeProperty('height');
+      host.style.removeProperty('max-height');
+      host.style.removeProperty('overflow-y');
       return;
     }
 
@@ -3192,23 +3178,19 @@ function bindSystemDisclosures(){
 function bindUsers(){
   const accountsCard=$('#usersAccountsCard');
   const accountsToggle=$('#usersAccountsToggle');
-  const mobileAccountsQuery=window.matchMedia?.('(max-width:780px)');
   const syncAccountsDisclosure=()=>{
-    if(!accountsCard||!accountsToggle) return;
-    const isMobile=!!mobileAccountsQuery?.matches;
-    accountsToggle.setAttribute('aria-expanded',isMobile?String(!accountsCard.classList.contains('is-collapsed-mobile')):'true');
+    if(!accountsCard||!accountsToggle)return;
+    accountsToggle.setAttribute('aria-expanded',String(!accountsCard.classList.contains('is-collapsed-mobile')));
   };
   const toggleAccounts=()=>{
-    if(!accountsCard||!accountsToggle||!mobileAccountsQuery?.matches) return;
+    if(!accountsCard||!accountsToggle)return;
     accountsCard.classList.toggle('is-collapsed-mobile');
     syncAccountsDisclosure();
-    if(!accountsCard.classList.contains('is-collapsed-mobile')) requestAnimationFrame(()=>fitManagedListToFour($('#usersList')));
   };
   accountsToggle?.addEventListener('click',toggleAccounts);
   accountsToggle?.addEventListener('keydown',event=>{
     if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleAccounts();}
   });
-  mobileAccountsQuery?.addEventListener?.('change',syncAccountsDisclosure);
   syncAccountsDisclosure();
 
   $('#refreshPendingRegistrations')?.addEventListener('click',()=>loadPendingRegistrations());

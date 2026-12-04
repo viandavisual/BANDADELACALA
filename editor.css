@@ -1472,3 +1472,10 @@ body:not(.editor-admin) [data-admin-only]{display:none!important}
 .music-archive-move{display:flex;gap:5px;flex:0 0 auto}
 .music-archive-move button{width:34px;height:34px;border-radius:8px;border:1px solid #bcc8d7;background:#e8f0fa;color:#193c69;font-size:17px;font-weight:900;cursor:pointer}
 .music-archive-move button:disabled{opacity:.32;cursor:default}
+
+/* v1.177 · COMPTES: plegable sempre, llista completa en desdoblar-la. */
+#usersAccountsCard .users-accounts-head{cursor:pointer;user-select:none}
+#usersAccountsCard.is-collapsed-mobile #usersAccountsBody{display:none!important}
+#usersAccountsCard #usersAccountsBody{display:block;overflow:visible!important}
+#usersAccountsCard #usersList{overflow:visible!important;overflow-y:visible!important;height:auto!important;max-height:none!important;scrollbar-width:none!important}
+#usersAccountsCard .managed-scroll-list{overflow:visible!important;height:auto!important;max-height:none!important}

@@ -114,20 +114,22 @@
     }
   }
   async function activate() {
-    if(!supported())return;
-    const user=await sessionUser();if(!user){say('Cal iniciar sessió.');return;}
+    if(!supported())return false;
+    const userPromise=sessionUser();
     try {
       const permission=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;
-      if(permission!=='granted'){await refresh();return;}
+      const user=await userPromise;if(!user){say('Cal iniciar sessió.');return false;}
+      if(permission!=='granted'){await refresh();return false;}
       const reg=await registration();
-      if(!key){say('Permís concedit. Cal configurar la clau VAPID per rebre PUSH remotes.');await refresh();return;}
+      if(!key){say('Permís concedit. Cal configurar la clau VAPID per rebre PUSH remotes.');await refresh();return false;}
       let sub=await reg.pushManager.getSubscription();
       if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(key)});
       await syncSubscription(sub,user);
       activeUserId=user.id;
       say('Notificacions PUSH activades en aquest dispositiu.');
       activatedUI(true);
-    } catch(err){say('No s’ha pogut activar: '+err.message);}
+      return true;
+    } catch(err){say('No s’ha pogut activar: '+err.message);return false;}
   }
   async function test() {
     if(Notification.permission!=='granted')return;
@@ -142,6 +144,12 @@
       say('Notificació local enviada. La prova PUSH remota necessita configurar el servidor.');
     } catch(err){say('Error en la prova local: '+err.message);}
   }
+  async function hasActiveSubscription(){
+    if(!supported() || Notification.permission!=='granted')return false;
+    try{const reg=await registration();return !!(await reg.pushManager.getSubscription());}
+    catch(_error){return false;}
+  }
+  window.BandaPush=Object.freeze({activate,refresh,supported,hasActiveSubscription});
   document.addEventListener('DOMContentLoaded',()=>{
     button()?.addEventListener('click',activate);
     trial()?.addEventListener('click',test);
