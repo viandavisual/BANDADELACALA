@@ -46,16 +46,72 @@
     const root = new URL('app/',document.baseURI);
     return navigator.serviceWorker.register(new URL('sw.js',root),{scope:root.pathname,updateViaCache:'none'});
   }
+  // v1.182: preservem la via d'alta original, comprovada amb STANDARD.
+  // Només si Supabase rebutja un endpoint que ja pertany a un altre compte
+  // recorrem a la funció protegida existent (SQL v1.180).
+  // No ampliem les polítiques RLS ni desem una segona fila per dispositiu.
+  let lastSyncDiagnostic = '';
+  const ownershipConflict = err => {
+    const code=String(err?.code||'');
+    const message=String(err?.message||'').toLowerCase();
+    return code==='23505' || (
+      code==='42501' && (message.includes('row-level security') || message.includes('policy'))
+    );
+  };
   async function syncSubscription(subscription, user) {
     const client = window.BandaSupabase?.getClient?.();
     if (!client || !user) throw new Error('Cal iniciar sessió.');
-    const json = subscription.toJSON();
-    const {error} = await client.from('push_subscriptions').upsert({
-      user_id:user.id, endpoint:json.endpoint,
-      p256dh:json.keys?.p256dh, auth:json.keys?.auth,
-      user_agent:navigator.userAgent.slice(0,300),updated_at:new Date().toISOString()
-    },{onConflict:'endpoint'});
-    if(error) throw error;
+    const json=subscription.toJSON();
+    if(!json.endpoint||!json.keys?.p256dh||!json.keys?.auth){
+      throw new Error('La subscripció del navegador és incompleta.');
+    }
+    const record={
+      user_id:user.id,
+      endpoint:json.endpoint,
+      p256dh:json.keys.p256dh,
+      auth:json.keys.auth,
+      user_agent:navigator.userAgent.slice(0,300),
+      updated_at:new Date().toISOString()
+    };
+    lastSyncDiagnostic='';
+    // Camí que ja funcionava amb STANDARD a v1.179/v1.181.
+    const {error}=await client.from('push_subscriptions').upsert(record,{onConflict:'endpoint'});
+    if(!error)return true;
+
+    if(!ownershipConflict(error)){
+      lastSyncDiagnostic='UPSERT_'+(error.code||'UNKNOWN');
+      console.warn('PUSH_SYNC_DATABASE_ERROR',error.code||'',error.message||'');
+      throw error; // No derivem errors de xarxa, permisos genèrics, etc. a l'RPC.
+    }
+
+    // Endpoint ja registrat en un compte diferent: l'upsert ordinari
+    // no pot superar la RLS. Reclamem només AQUEST endpoint acreditant
+    // endpoint + les dues claus. La RPC no pot reclamar-ne d'altres.
+    let claim;
+    try{
+      claim=await client.rpc('banda_claim_push_subscription',{
+        p_endpoint:json.endpoint,
+        p_p256dh:json.keys.p256dh,
+        p_auth:json.keys.auth,
+        p_user_agent:record.user_agent
+      });
+    }catch(rpcException){
+      lastSyncDiagnostic='RPC_EXCEPTION';
+      console.warn('PUSH_CLAIM_EXCEPTION',rpcException?.message||rpcException);
+      throw new Error('No s’ha pogut actualitzar la vinculació PUSH del dispositiu.');
+    }
+    if(claim.error){
+      lastSyncDiagnostic='RPC_'+(claim.error.code||'UNKNOWN');
+      console.warn('PUSH_CLAIM_RPC_ERROR',claim.error.code||'',claim.error.message||'');
+      throw new Error('No s’ha pogut reassociar PUSH al compte actual.');
+    }
+    if(claim.data!==true){
+      lastSyncDiagnostic='RPC_NOT_CLAIMED';
+      console.warn('PUSH_CLAIM_REJECTED','Les claus de la subscripció no coincideixen o les dades no són vàlides.');
+      throw new Error('La subscripció existent no s’ha pogut verificar.');
+    }
+    console.info('PUSH_DEVICE_REASSOCIATED','Subscripció transferida correctament al compte actual.');
+    return true;
   }
   // Només la comprovació explícita dels permisos pot obrir una caixa ja tancada.
   // Ni els errors de xarxa, ni el canvi de sessió, ni l'absència temporal de
@@ -133,7 +189,7 @@
       return true;
     }catch(error){console.warn('PUSH_SUBSCRIPTION_VERIFY',error?.message||error);return false;}
   }
-  window.BandaPush=Object.freeze({activate,refresh,supported,hasActiveSubscription,hasConfiguredVapid:()=>!!key});
+  window.BandaPush=Object.freeze({activate,refresh,supported,hasActiveSubscription,hasConfiguredVapid:()=>!!key,lastSyncDiagnostic:()=>lastSyncDiagnostic});
   document.addEventListener('DOMContentLoaded',()=>{
     button()?.addEventListener('click',activate);
     trial()?.addEventListener('click',test);

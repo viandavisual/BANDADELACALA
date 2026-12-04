@@ -1,0 +1,35 @@
+BANDA DE LA CALA v1.182 · alta PUSH amb fallback de reassociació
+
+BASE: v1.181. No és una reconstrucció de la v1.180.
+
+1) La via de registre normal INSERT/UPSERT de push_subscriptions es conserva
+   exactament com a v1.181 per als nous dispositius i els comptes propis.
+2) Només quan Supabase retorna una infracció RLS (42501 de policy) o un
+   conflicte d'endpoint únic (23505) s'intenta la funció protegida
+   banda_claim_push_subscription creada pel SQL de v1.180.
+3) La RPC utilitza endpoint, p256dh, auth i l'usuari de la sessió actual.
+   No desactiva RLS ni modifica subscripcions dels altres dispositius.
+4) El logout es manté com a v1.181: cap eliminació automàtica de la
+   subscripció del navegador ni de la taula.
+5) Diagnòstic d'errors a Console sense imprimir endpoint, claus, sessió
+   ni informació privada. Consultar BandaPush.lastSyncDiagnostic() si falla.
+6) El canvi v1.182 actualitza versions, cachés PWA i scripts carregats.
+
+COMPROVACIÓ PREVIA: el SQL de v1.180 ha de continuar aplicat.
+L'arxiu SUPABASE_v1.182_COMPROVACIO_OPCIONAL.sql només llegeix la
+metainformació de la base de dades; ha de retornar 1 funció,
+security_definer=true, authenticated_can_execute=true.
+Si no, NO proveu el canvi de compte fins que estigui resolt.
+
+ORDRE DE PROVA:
+- Publicar ZIP damunt de v1.181; PRESERVAR config.js amb VAPID pública.
+- Tancar i reobrir la PWA per assegurar que carrega els scripts nous.
+- Comprovar STANDARD (subscripció que ja funcionava).
+- Tancar sessió i entrar GESTOR al MATEIX dispositiu; provar el pas 2.
+- Tancar sessió i entrar ADMIN; repetir.
+- Verificar enviament remot a cada compte.
+
+IMPORTANT: NO s'ha pogut provar l'accés real a Supabase ni els dispositius.
+Si falla, demanar el codi breu de BandaPush.lastSyncDiagnostic() a
+Console; no compartir claus ni tokens. No hi ha nova migració obligatòria.
+No es toquen comptes, contrasenyes, perfils, puntuacions ni manifest IDs.
