@@ -1479,3 +1479,16 @@ body:not(.editor-admin) [data-admin-only]{display:none!important}
 #usersAccountsCard #usersAccountsBody{display:block;overflow:visible!important}
 #usersAccountsCard #usersList{overflow:visible!important;overflow-y:visible!important;height:auto!important;max-height:none!important;scrollbar-width:none!important}
 #usersAccountsCard .managed-scroll-list{overflow:visible!important;height:auto!important;max-height:none!important}
+
+
+/* v1.178 · COMPTES pendents / confirmats: plegables i sense scroll interior. */
+#usersPendingAccountsCard .users-accounts-head,
+#usersAccountsCard .users-accounts-head{cursor:pointer;user-select:none}
+#usersPendingAccountsCard.is-collapsed-mobile #usersPendingAccountsBody,
+#usersAccountsCard.is-collapsed-mobile #usersAccountsBody{display:none!important}
+#usersPendingAccountsCard #usersPendingAccountsBody,
+#usersAccountsCard #usersAccountsBody{display:block;overflow:visible!important}
+#usersPendingAccountsCard #usersPendingList,
+#usersAccountsCard #usersList{overflow:visible!important;overflow-y:visible!important;height:auto!important;max-height:none!important;scrollbar-width:none!important}
+#usersPendingAccountsCard .managed-scroll-list,
+#usersAccountsCard .managed-scroll-list{overflow:visible!important;height:auto!important;max-height:none!important}

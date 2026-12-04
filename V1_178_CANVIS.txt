@@ -1,0 +1,22 @@
+BANDA DE LA CALA v1.178 · PATCH sobre v1.177
+
+APP / USUARI:
+- La invitació a configurar notificacions/instal·lació roman oculta fins que
+  s'ha comprovat la subscripció PUSH real del dispositiu.
+- Si PUSH ja està activat, la caixa no apareix. No depèn exclusivament del
+  senyal display-mode, que pot variar entre navegadors, PWA i APK/TWA.
+- Si no hi ha subscripció, es manté l'assistent de configuració.
+- No bloquejar el botó de l'assistent en el cas d'un permís ja concedit
+  però subscripció PUSH incompleta.
+- El pas obligatori de contrasenya dels comptes pendents es conserva.
+
+EDITOR / USUARIS:
+- Dues caixes independents i plegades per defecte:
+  COMPTES PENDENTS DE CONFIRMACIÓ (must_change_password = true)
+  COMPTES CONFIRMATS (must_change_password = false).
+- Comptadors separats, files íntegres visibles en obrir, sense scroll intern.
+- Mantinguts les dades, els rols i els botons d'eliminació originals.
+
+No cal SQL. No es canvien comptes, punts ni contingut Supabase.
+Proves recomanades: USER amb PUSH activa; USER pendent; APP en navegador
+versus instal·lada; editor amb comptes dels dos tipus, en desktop i mòbil.

@@ -2643,22 +2643,37 @@ function renderUserSection(){
   renderUserAvatar();
   renderUserDemos();
   renderUserPassacarrers();
-  const passwordCompletedKey='banda-password-completed:'+String(state.session?.user?.id||'');
-  let passwordCompleted=false;try{passwordCompleted=localStorage.getItem(passwordCompletedKey)==='yes'}catch(_){}
-  const needsPassword=!!state.profile?.must_change_password && !passwordCompleted && String(state.profile?.role||'').toLowerCase()!=='admin';
+  const needsPassword=onboardingRequiresPassword();
   const temp=$('#onboardingOpenBtn');
   if(temp){
-    const needsHelp=needsPassword || (!appIsStandalone() || !onboardingPushIsActive());
-    temp.hidden=passwordRecoveryRequested() || !needsHelp;
-    temp.textContent=needsPassword?'HAS DE COMPLETAR EL TEU REGISTRE. PREM AQUÍ.':'CONFIGURA LES NOTIFICACIONS I LA INSTAL·LACIÓ. PREM AQUÍ.';
+    // v1.178: no mostrar una invitació errònia fins a conèixer la subscripció REAL.
+    // El permís 'granted' no equival a una subscripció PUSH registrada.
+    temp.hidden=true;
+    temp.textContent=needsPassword
+      ?'HAS DE COMPLETAR EL TEU REGISTRE. PREM AQUÍ.'
+      :'CONFIGURA LES NOTIFICACIONS I LA INSTAL·LACIÓ. PREM AQUÍ.';
+    if(!passwordRecoveryRequested()){
+      if(needsPassword){
+        temp.hidden=false;
+      }else{
+        const expectedUserId=onboardingUserId();
+        const isCurrent=()=>state.authenticated && onboardingUserId()===expectedUserId;
+        // Si les notificacions ja s'han activat en aquest navegador/dispositiu,
+        // no cal mostrar cap assistent, fins i tot si el mode instal·lat no és
+        // detectable amb display-mode (casos d'APK/TWA i navegadors externs).
+        Promise.resolve(window.BandaPush?.hasActiveSubscription?.() ?? false)
+          .then(active=>{
+            if(!isCurrent())return;
+            temp.hidden=!!active;
+          })
+          .catch(()=>{
+            if(isCurrent())temp.hidden=false;
+          });
+      }
+    }
   }
   const passwordDetails=$('#passwordDetails');
   // El canvi de contrasenya ordinari continua disponible, però ja no s'obre automàticament.
-  if(temp && !needsPassword && appIsStandalone() && onboardingPushIsActive()){
-    window.BandaPush?.hasActiveSubscription?.().then(active=>{
-      if(!active && state.authenticated && state.session?.user?.id===onboardingUserId())temp.hidden=false;
-    }).catch(()=>{});
-  }
   const driveBox=$('#userDriveBox');
   if(driveBox) driveBox.hidden=needsPassword;
 }
@@ -3053,7 +3068,7 @@ function openOnboardingWizard(){
   if(!state.authenticated||!onboardingUserId()||passwordRecoveryRequested())return;
   const overlay=$('#onboardingOverlay');if(!overlay)return;
   const needsPassword=onboardingRequiresPassword();
-  if(!needsPassword && appIsStandalone() && onboardingPushIsActive())return;
+  // L'estat PUSH es comprova en obrir el pas; no bloquegem el botó amb permisos antics.
   onboardingVisible=true;
   onboardingStartedWithPassword=needsPassword;
   overlay.hidden=false;overlay.setAttribute('aria-hidden','false');

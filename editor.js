@@ -266,7 +266,7 @@ function fitManagedListToFour(host){
     observeManagedListGeometry(host,items);
 
     /* v1.177 · COMPTES: alçada natural, sense scroll intern. */
-    if(host.id==='usersList'){
+    if(host.id==='usersList'||host.id==='usersPendingList'){
       host.classList.remove('managed-scroll-list');
       host.style.removeProperty('height');
       host.style.removeProperty('max-height');
@@ -3008,16 +3008,25 @@ function canDeleteUserProfile(profile){
 }
 
 function renderUsers(){
-  const list=$('#usersList'); if(!list) return;
-  $('#usersCount').textContent=userProfiles.length;
-  list.innerHTML=userProfiles.length?userProfiles.map(profile=>{
-    const deleteBtn=canDeleteUserProfile(profile)?`<button class="user-strip-delete" data-delete-user="${esc(profile.user_id)}" title="Eliminar usuari" aria-label="Eliminar ${esc(upperUserName(profile.name)||profile.email||'usuari')}">×</button>`:'';
-    const bubbles=[];
-    if(profile.must_change_password) bubbles.push('<span class="user-info-bubble pending">PEND. CONF.</span>');
-    return `<article class="list-item user-list-item user-strip"><div class="user-strip-main"><div class="user-strip-line1"><strong>${esc(upperUserName(profile.name)||'SENSE NOM')}</strong><span class="user-strip-role">${esc(roleEditorLabel(profile.role))}</span></div><span class="user-strip-email">${esc(profile.email||'')}</span></div><div class="user-strip-actions">${bubbles.join('')}${deleteBtn}</div></article>`;
-  }).join(''):'<div class="empty-state">Encara no hi ha usuaris.</div>';
+  const confirmedList=$('#usersList'),pendingList=$('#usersPendingList');
+  if(!confirmedList||!pendingList)return;
+  // La mateixa propietat que genera PEND. CONF. determina la secció.
+  const pending=userProfiles.filter(profile=>!!profile.must_change_password);
+  const confirmed=userProfiles.filter(profile=>!profile.must_change_password);
+  $('#usersCount').textContent=String(confirmed.length);
+  $('#usersPendingCount').textContent=String(pending.length);
+  const renderGroup=(profiles,host,emptyLabel)=>{
+    host.innerHTML=profiles.length?profiles.map(profile=>{
+      const deleteBtn=canDeleteUserProfile(profile)?`<button class="user-strip-delete" data-delete-user="${esc(profile.user_id)}" title="Eliminar usuari" aria-label="Eliminar ${esc(upperUserName(profile.name)||profile.email||'usuari')}">×</button>`:'';
+      const bubbles=[];
+      if(profile.must_change_password)bubbles.push('<span class="user-info-bubble pending">PEND. CONF.</span>');
+      return `<article class="list-item user-list-item user-strip"><div class="user-strip-main"><div class="user-strip-line1"><strong>${esc(upperUserName(profile.name)||'SENSE NOM')}</strong><span class="user-strip-role">${esc(roleEditorLabel(profile.role))}</span></div><span class="user-strip-email">${esc(profile.email||'')}</span></div><div class="user-strip-actions">${bubbles.join('')}${deleteBtn}</div></article>`;
+    }).join(''):`<div class="empty-state">${emptyLabel}</div>`;
+    fitManagedListToFour(host);
+  };
+  renderGroup(pending,pendingList,'No hi ha comptes pendents de confirmació.');
+  renderGroup(confirmed,confirmedList,'No hi ha comptes confirmats.');
   $$('[data-delete-user]').forEach(btn=>btn.onclick=()=>deleteManagedUserFromEditor(btn.dataset.deleteUser));
-  fitManagedListToFour(list);
 }
 
 async function deleteManagedUserFromEditor(userId){
@@ -3047,7 +3056,7 @@ async function loadUsers(){
   try{
     userProfiles=await BandaSupabase.listProfiles();
     renderUsers();
-  }catch(error){ console.error(error); if($('#usersList')) $('#usersList').innerHTML='<div class="empty-state">No s’han pogut carregar els usuaris.</div>'; }
+  }catch(error){ console.error(error); for(const id of ['#usersList','#usersPendingList']){const el=$(id);if(el)el.innerHTML='<div class="empty-state">No s’han pogut carregar els usuaris.</div>';} }
 }
 
 // v0.155: Peticions públiques d'alta; només ADMIN/GESTOR tenen permís RLS de lectura i supressió.
@@ -3176,22 +3185,21 @@ function bindSystemDisclosures(){
 }
 
 function bindUsers(){
-  const accountsCard=$('#usersAccountsCard');
-  const accountsToggle=$('#usersAccountsToggle');
-  const syncAccountsDisclosure=()=>{
-    if(!accountsCard||!accountsToggle)return;
-    accountsToggle.setAttribute('aria-expanded',String(!accountsCard.classList.contains('is-collapsed-mobile')));
-  };
-  const toggleAccounts=()=>{
-    if(!accountsCard||!accountsToggle)return;
-    accountsCard.classList.toggle('is-collapsed-mobile');
-    syncAccountsDisclosure();
-  };
-  accountsToggle?.addEventListener('click',toggleAccounts);
-  accountsToggle?.addEventListener('keydown',event=>{
-    if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleAccounts();}
-  });
-  syncAccountsDisclosure();
+  // v1.178: les dues caixes de comptes són independents, plegades per defecte.
+  for(const [cardId,toggleId] of [
+    ['#usersPendingAccountsCard','#usersPendingAccountsToggle'],
+    ['#usersAccountsCard','#usersAccountsToggle']
+  ]){
+    const accountsCard=$(cardId),accountsToggle=$(toggleId);
+    if(!accountsCard||!accountsToggle)continue;
+    const sync=()=>accountsToggle.setAttribute('aria-expanded',String(!accountsCard.classList.contains('is-collapsed-mobile')));
+    const toggle=()=>{accountsCard.classList.toggle('is-collapsed-mobile');sync();};
+    accountsToggle.addEventListener('click',toggle);
+    accountsToggle.addEventListener('keydown',event=>{
+      if(event.key==='Enter'||event.key===' '){event.preventDefault();toggle();}
+    });
+    sync();
+  }
 
   $('#refreshPendingRegistrations')?.addEventListener('click',()=>loadPendingRegistrations());
   $('#createUserForm')?.addEventListener('submit',async event=>{
