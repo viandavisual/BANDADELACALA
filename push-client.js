@@ -60,58 +60,29 @@
   // Només la comprovació explícita dels permisos pot obrir una caixa ja tancada.
   // Ni els errors de xarxa, ni el canvi de sessió, ni l'absència temporal de
   // subscripció revoquen la preferència de l'usuari.
+  // v1.179: l'única entrada a la configuració és el botó de l'assistent.
+  // La caixa PUSH antiga s'amaga sempre, per no duplicar avisos tècnics.
+  // El permís concedit NO és suficient: cal una subscripció PUSH real.
   async function refresh() {
-    if(!box() || box().closest('#userProfileCard[hidden]')) return;
-    hideBox(); // Evita qualsevol flaix visual mentre comprovem la sessió.
+    hideBox();
     const user=await sessionUser();
-    if(!user) { activeUserId=null; return; }
+    if(!user){activeUserId=null;return false;}
     activeUserId=user.id;
-    const wasClosed=closed(user.id);
-    if(!supported()) {
-      if(!wasClosed) { showBox(); say('Aquest navegador no admet notificacions PUSH. Pots seguir utilitzant l’APP.');button().hidden=true;trial().hidden=true;closeBtn().hidden=true; }
-      return;
-    }
-    const permission=Notification.permission;
-    if(permission==='denied') {
-      // Denegació explícita: cal avisar perquè no podem lliurar PUSH.
-      showBox(); say('Notificacions bloquejades. Activa-les des dels ajustos del navegador o dispositiu.');
-      button().hidden=true;trial().hidden=true;closeBtn().hidden=true;return;
-    }
-    if(wasClosed) {
-      hideBox();
-      if(permission==='granted' && key) {
-        // Renovació opcional sense alterar la interfície.
-        try {
-          const reg=await registration();
-          let sub=await reg.pushManager.getSubscription();
-          if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(key)});
-          await syncSubscription(sub,user);
-        } catch(err) { console.warn('PUSH_BACKGROUND_SYNC_RETRY',err?.message||err); }
-      }
-      return;
-    }
-    if(permission!=='granted') {
-      button().textContent='ACTIVAR NOTIFICACIONS';
-      say('Pendent d’autoritzar al dispositiu.');activatedUI(false);return;
-    }
-    if(!key) {
-      button().textContent='REGISTRAR DISPOSITIU';
-      say('Permís concedit. Falta configurar la clau pública VAPID per activar els avisos remots.');activatedUI(false);return;
-    }
-    try {
+    if(!supported() || Notification.permission!=='granted')return false;
+    try{
       const reg=await registration();
       let sub=await reg.pushManager.getSubscription();
-      if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(key)});
-      try { await syncSubscription(sub,user); }
-      catch(err) { console.warn('PUSH_SYNC_RETRY_LATER',err?.message||err); }
-      // Una subscripció funcional ja existia. No cal mostrar una caixa d'alta.
+      if(!sub && key){
+        // Només intentem recuperar-la si ja existia consentiment explícit.
+        // No invoca requestPermission ni activa cap permís per sorpresa.
+        sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(key)});
+      }
+      if(!sub)return false;
+      try{await syncSubscription(sub,user);}
+      catch(err){console.warn('PUSH_SYNC_RETRY_LATER',err?.message||err);return false;}
       rememberClosed(user.id);
-      say('Notificacions PUSH activades en aquest dispositiu.');
-      hideBox();
-    } catch(err) {
-      button().textContent='REGISTRAR DISPOSITIU';activatedUI(false);
-      say('No s’ha pogut comprovar el dispositiu: '+(err?.message||err));
-    }
+      return true;
+    }catch(err){console.warn('PUSH_CHECK',err?.message||err);return false;}
   }
   async function activate() {
     if(!supported())return false;
@@ -121,13 +92,17 @@
       const user=await userPromise;if(!user){say('Cal iniciar sessió.');return false;}
       if(permission!=='granted'){await refresh();return false;}
       const reg=await registration();
-      if(!key){say('Permís concedit. Cal configurar la clau VAPID per rebre PUSH remotes.');await refresh();return false;}
       let sub=await reg.pushManager.getSubscription();
+      if(!sub && !key){
+        say('No es poden activar avisos remots: falta configurar la clau pública PUSH al projecte. Contacta amb l’administrador.');
+        return false;
+      }
       if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(key)});
       await syncSubscription(sub,user);
       activeUserId=user.id;
       say('Notificacions PUSH activades en aquest dispositiu.');
-      activatedUI(true);
+      rememberClosed(user.id);
+      hideBox();
       return true;
     } catch(err){say('No s’ha pogut activar: '+err.message);return false;}
   }
@@ -146,10 +121,19 @@
   }
   async function hasActiveSubscription(){
     if(!supported() || Notification.permission!=='granted')return false;
-    try{const reg=await registration();return !!(await reg.pushManager.getSubscription());}
-    catch(_error){return false;}
+    try{
+      const reg=await registration();
+      const sub=await reg.pushManager.getSubscription();
+      if(!sub)return false;
+      const user=await sessionUser();
+      if(!user)return false;
+      await syncSubscription(sub,user);
+      rememberClosed(user.id);
+      hideBox();
+      return true;
+    }catch(error){console.warn('PUSH_SUBSCRIPTION_VERIFY',error?.message||error);return false;}
   }
-  window.BandaPush=Object.freeze({activate,refresh,supported,hasActiveSubscription});
+  window.BandaPush=Object.freeze({activate,refresh,supported,hasActiveSubscription,hasConfiguredVapid:()=>!!key});
   document.addEventListener('DOMContentLoaded',()=>{
     button()?.addEventListener('click',activate);
     trial()?.addEventListener('click',test);

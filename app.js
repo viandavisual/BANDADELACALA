@@ -2661,14 +2661,13 @@ function renderUserSection(){
         // Si les notificacions ja s'han activat en aquest navegador/dispositiu,
         // no cal mostrar cap assistent, fins i tot si el mode instal·lat no és
         // detectable amb display-mode (casos d'APK/TWA i navegadors externs).
-        Promise.resolve(window.BandaPush?.hasActiveSubscription?.() ?? false)
-          .then(active=>{
-            if(!isCurrent())return;
-            temp.hidden=!!active;
-          })
-          .catch(()=>{
-            if(isCurrent())temp.hidden=false;
-          });
+        const currentCheck=(window.BandaPush?.hasActiveSubscription?.() ?? Promise.resolve(false));
+        Promise.resolve(currentCheck).then(active=>{
+          if(!isCurrent())return;
+          // Si hi ha subscripció PUSH vàlida, no oferim el procés una altra vegada.
+          // Si no n'hi ha, oferim l'assistent (mai la caixa PUSH antiga).
+          temp.hidden=!!active;
+        }).catch(()=>{if(isCurrent())temp.hidden=false;});
       }
     }
   }
@@ -3057,6 +3056,9 @@ function refreshOnboardingNotificationStatus(){
     showNext=true;
   }else if(onboardingPushRetryAvailable){
     text='No s’han pogut activar ara mateix. Podràs tornar-ho a provar des d’USUARI més endavant.';showNext=true;
+  }else if(Notification.permission==='granted' && window.BandaPush?.hasConfiguredVapid?.()===false){
+    text='El navegador ja ha autoritzat les notificacions, però falta configurar la clau pública PUSH al projecte. L’administrador haurà de completar aquesta configuració abans que funcionin els avisos remots.';
+    showNext=true; // No bloquegem el registre per un problema del servidor.
   }else{
     text=Notification.permission==='granted'?'El permís del sistema està concedit; falta acabar de registrar aquest dispositiu per rebre avisos.':'Prem el botó per autoritzar els avisos d’assaigs i concerts.';
   }
@@ -3075,6 +3077,7 @@ function openOnboardingWizard(){
   document.body.classList.add('onboarding-active');
   $('#onboardingPasswordSuccess').hidden=true;
   $('#onboardingPasswordForm').hidden=false;
+  $('#onboardingPasswordIntro').hidden=false;
   $('#onboardingPasswordStatus').textContent='';
   onboardingWizardStep(needsPassword?'password':'notifications');
 }
@@ -3083,6 +3086,7 @@ function closeOnboardingWizard(){
   const overlay=$('#onboardingOverlay');if(overlay){overlay.hidden=true;overlay.setAttribute('aria-hidden','true');}
   document.body.classList.remove('onboarding-active');
   try{localStorage.setItem('banda-onboarding-viewed:'+onboardingUserId(),'yes')}catch(_error){}
+  window.BandaPush?.refresh?.();
   renderUserSection();
 }
 function maybeLaunchOnboardingAfterIntro(){
@@ -3114,6 +3118,7 @@ function bindOnboardingWizard(){
       try{localStorage.setItem('banda-password-completed:'+onboardingUserId(),'yes')}catch(_error){}
       $('#onboardingPassword').value='';$('#onboardingRepeat').value='';
       $('#onboardingPasswordForm').hidden=true;
+      $('#onboardingPasswordIntro').hidden=true;
       $('#onboardingPasswordSuccess').hidden=false;
       renderUserSection();
     }catch(error){console.error('ONBOARDING_PASSWORD',error);status.textContent='No s’ha pogut validar la contrasenya. Revisa la connexió i torna-ho a provar.';}
@@ -3126,6 +3131,7 @@ function bindOnboardingWizard(){
     try{
       const success=await window.BandaPush?.activate?.();
       onboardingPushVerified=!!success;onboardingPushRetryAvailable=!success;
+      if(success)renderUserSection();
       status.textContent=success?'Notificacions activades!':'No s’han pogut activar encara. Pots fer-ho després des d’USUARI.';
     }catch(error){onboardingPushRetryAvailable=true;status.textContent='No s’han pogut activar: '+String(error?.message||'error');}
     finally{button.disabled=false;refreshOnboardingNotificationStatus();}

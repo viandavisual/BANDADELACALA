@@ -3998,3 +3998,6 @@ body.onboarding-active{overflow:hidden!important}
 @media(max-height:580px){.banda-onboarding-card{padding:16px 22px}.banda-onboarding-logo{height:60px}.banda-onboarding-step>p{margin:5px 0 10px}}
 
 body.onboarding-active .app-install-help{z-index:22000!important}
+
+/* v1.179: si la contrasenya ja és validada, només resta l'èxit i SEGÜENT. */
+#onboardingPasswordForm[hidden],#onboardingPasswordIntro[hidden],#onboardingPasswordSuccess[hidden]{display:none!important}

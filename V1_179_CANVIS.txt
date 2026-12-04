@@ -1,0 +1,41 @@
+BANDA DE LA CALA v1.179 — PATCH sobre v1.178
+
+1) ASSISTENT / PAS 1
+Després que Supabase validi el canvi de contrasenya, s'amaguen el text introductori,
+els dos inputs i el botó DESAR CONTRASENYA; només queden el missatge d'èxit
+i el botó SEGÜENT. Inclou una regla CSS explícita per a elements hidden.
+
+2) APP > USER / NOTIFICACIONS
+- Retirada la visualització automàtica de la caixa PUSH antiga, que duplicava
+  l'assistent i mostrava errors tècnics VAPID a la pantalla USER.
+- La invitació groga es manté oculta fins que finalitza la comprovació real.
+- Una subscripció PUSH existent es torna a associar a l'usuari autenticat; amb
+  la subscripció validada, no es mostra la invitació.
+- El pas de notificacions comprova que existeixi una subscripció PUSH, no només
+  el permís del sistema, i permet continuar si hi ha una limitació tècnica.
+- Es poden sincronitzar subscripcions preexistents encara que no hi hagi clau
+  VAPID en la configuració local; només cal aquesta clau per CREAR una de nova.
+- La notificació d'errors de configuració es presenta dins de l'assistent,
+  sense bloquejar el procés de registre.
+
+IMPORTANT — CONFIGURACIÓ VAPID
+Si la configuració publicada config.js conté push.vapidPublicKey buida,
+NO es poden crear noves subscripcions PUSH. Aquesta versió no inventa ni genera
+claus que no coincideixin amb la clau privada configurada al servidor.
+Cal facilitar la clau PÚBLICA VAPID corresponent a la privada que utilitza
+la funció de Supabase que envia les notificacions. No publicar MAI la privada.
+També cal comprovar els permisos/RLS de la taula push_subscriptions.
+No confondre permís de notificacions concedit amb PUSH remot operatiu.
+
+La caixa normal NOTIFICACIONS de la bústia d'USUARI continua intacta.
+Cap SQL, migració o canvi de comptes, puntuacions o perfils.
+
+Comprovacions recomanades:
+- Compte nou: completar contrasenya i confirmar que només resta SEGÜENT.
+- Compte amb subscripció PUSH vàlida: no apareix invitació ni caixa antiga.
+- Compte sense subscripció: es pot obrir l'assistent i veure el motiu real.
+- Permís concedit sense clau VAPID: no afirmar falsament que PUSH funciona.
+- Compte ADMIN i STANDARD existents: comprovar dades i punts dels minijocs.
+
+No s'ha pogut provar contra un Supabase real o dispositius físics; verificar
+els casos anteriors abans de desplegar massivament.
